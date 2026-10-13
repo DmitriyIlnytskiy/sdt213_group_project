@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>University SIS Portal & Admin Console</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; background: #f0f2f5; }
+        header { background: #1a365d; color: white; padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; }
+        .main-container { display: flex; height: calc(100vh - 65px); }
+        sidebar { width: 240px; background: #edf2f7; border-right: 1px solid #cbd5e0; padding: 20px; }
+        sidebar button { display: block; width: 100%; text-align: left; background: none; border: none; padding: 10px; font-size: 15px; cursor: pointer; color: #2d3748; border-radius: 4px; margin-bottom: 5px; }
+        sidebar button:hover, sidebar button.active { background: #e2e8f0; font-weight: bold; color: #1a365d; }
+        .content { flex-grow: 1; padding: 30px; background: white; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; margin-bottom: 20px; }
+        th, td { border: 1px solid #cbd5e0; padding: 10px 15px; text-align: left; }
+        th { background: #edf2f7; }
+        .card-row { display: flex; gap: 20px; margin-bottom: 25px; }
+        .card { background: #f7fafc; border: 1px solid #e2e8f0; padding: 20px; border-radius: 6px; width: 220px; }
+        .card h3 { margin: 0 0 10px 0; color: #718096; font-size: 14px; }
+        .card .val { font-size: 26px; font-weight: bold; }
+        .badge-open { background: #c6f6d5; color: #22543d; padding: 3px 8px; border-radius: 4px; font-weight: bold; }
+        .badge-wait { background: #feebc8; color: #744210; padding: 3px 8px; border-radius: 4px; font-weight: bold; }
+        .badge-full { background: #fed7d7; color: #9b2c2c; padding: 3px 8px; border-radius: 4px; font-weight: bold; }
+        .alert-box { padding: 12px; border-radius: 4px; margin-top: 15px; font-weight: bold; }
+        .alert-success { background: #c6f6d5; color: #22543d; border: 1px solid #9ae6b4; }
+        .alert-error { background: #fed7d7; color: #9b2c2c; border: 1px solid #feb2b2; }
+        .btn { background: #3182ce; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; }
+        .btn-danger { background: #e53e3e; }
+        .btn-warning { background: #d69e2e; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-weight: bold; margin-bottom: 5px; color: #4a5568; }
+        .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 8px; border: 1px solid #cbd5e0; border-radius: 4px; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h2 id="portal-title">University SIS Portal</h2>
+    <div>
+        <span id="user-info" style="font-weight: bold; margin-right: 20px;">John Doe (ID 10452)</span>
+        <button class="btn" onclick="switchRole()">Switch Role</button>
+    </div>
+</header>
+
+<div class="main-container">
+    <sidebar id="sidebar-nav">
+        <button class="active" onclick="loadView('dashboard')">Dashboard</button>
+        <button onclick="loadView('catalog')">Course Catalog</button>
+        <button onclick="loadView('schedule')">My Schedule</button>
+        <button onclick="loadView('transcript')">Transcript</button>
+    </sidebar>
+    <div class="content" id="main-content"></div>
+</div>
+
+<script>
+    let currentRole = 'student';
+    let currentStudentId = '10452';
+
+    function switchRole() {
+        currentRole = currentRole === 'student' ? 'admin' : 'student';
+        document.getElementById('portal-title').innerText = currentRole === 'student' ? 'University SIS Portal' : 'University SIS Admin Console';
+        document.getElementById('user-info').innerText = currentRole === 'student' ? 'John Doe (ID 10452)' : 'Admin: Academic Administrator';
+
+        let nav = document.getElementById('sidebar-nav');
+        if (currentRole === 'student') {
+            nav.innerHTML = `
+                <button class="active" onclick="loadView('dashboard')">Dashboard</button>
+                <button onclick="loadView('catalog')">Course Catalog</button>
+                <button onclick="loadView('schedule')">My Schedule</button>
+                <button onclick="loadView('transcript')">Transcript</button>
+            `;
+            loadView('dashboard');
+        } else {
+            nav.innerHTML = `
+                <button class="active" onclick="loadView('admin-reg')">Registration</button>
+                <button onclick="loadView('admin-holds')">Students & Holds</button>
+                <button onclick="loadView('admin-config')">Course Config</button>
+            `;
+            loadView('admin-reg');
+        }
+    }
+
+    function loadView(view) {
+        let content = document.getElementById('main-content');
+
+        if (view === 'dashboard') {
+            fetch(`http://localhost:8080/api/sis/student/${currentStudentId}`)
+                .then(res => res.json())
+                .then(student => {
+                    let scheduleRows = '';
+                    if (student.currentSchedule && student.currentSchedule.length > 0) {
+                        student.currentSchedule.forEach(c => {
+                            scheduleRows += `<tr><td>${c}</td><td>Enrolled Course</td><td>4.0</td><td>Mon/Wed</td></tr>`;
+                        });
+                    } else {
+                        scheduleRows = `<tr><td colspan="4">No active courses.</td></tr>`;
+                    }
+                    content.innerHTML = `
+                        <h1>Welcome, ${student.name}</h1>
+                        <div class="card-row">
+                            <div class="card"><h3>GPA</h3><div class="val">${student.gpa}</div></div>
+                            <div class="card"><h3>Credits</h3><div class="val">${student.earnedCredits} of 120</div></div>
+                            <div class="card"><h3>Registration</h3><div class="val" style="color:green;">Open</div></div>
+                        </div>
+                        <h3>Current Schedule</h3>
+                        <table>
+                            <tr><th>Code</th><th>Course</th><th>Credits</th><th>Days</th></tr>
+                            ${scheduleRows}
+                        </table>
+                        <div style="background:#ebf8ff; padding:12px; border:1px solid #bee3f8; color:#2b6cb0; border-radius:4px;">
+                            Course registration and changes are handled by the Registrar's office. Contact your advisor to add or drop a course.
+                        </div>
+                    `;
+                });
+        } else if (view === 'catalog') {
+            content.innerHTML = `
+                <h1>Course Catalog</h1>
+                <div style="margin-bottom:20px; display:flex; gap:10px; align-items:center;">
+                    <input type="text" id="catalog-search" placeholder="Search by code, title or instructor" style="padding:8px; width:300px;">
+                    <select id="catalog-dept" style="padding:8px;">
+                        <option>All departments</option>
+                        <option>Computer Science</option>
+                        <option>Software Engineering</option>
+                        <option>AI</option>
+                    </select>
+                    <button class="btn" onclick="fetchCatalog()">Search</button>
+                    <label><input type="checkbox" id="catalog-open-only" onclick="fetchCatalog()"> Open courses only</label>
+                </div>
+                <table>
+                    <thead>
+                        <tr><th>Code</th><th>Course</th><th>Instructor</th><th>Credits</th><th>Seats left</th><th>Status</th></tr>
+                    </thead>
+                    <tbody id="catalog-table-body"></tbody>
+                </table>
+            `;
+            fetchCatalog();
+        } else if (view === 'schedule') {
+            fetch(`http://localhost:8080/api/sis/student/${currentStudentId}`)
+                .then(res => res.json())
+                .then(student => {
+                    let scheduleRows = '';
+                    if (student.currentSchedule && student.currentSchedule.length > 0) {
+                        student.currentSchedule.forEach(c => {
+                            scheduleRows += `<tr><td>${c}</td><td>Mon/Wed</td><td>10:00-11:20</td><td>B-204</td><td>4.0</td></tr>`;
+                        });
+                    } else {
+                        scheduleRows = `<tr><td colspan="5">No active courses in schedule.</td></tr>`;
+                    }
+                    content.innerHTML = `
+                        <h1>My Schedule</h1>
+                        <p style="color:#718096;">Fall 2026</p>
+                        <table>
+                            <tr><th>Course</th><th>Days</th><th>Time</th><th>Room</th><th>Credits</th></tr>
+                            ${scheduleRows}
+                        </table>
+                        <div class="alert-box alert-success">Schedule check: no time conflicts found.</div>
+                        <h3>Waitlist</h3>
+                        <div style="background:#fffaf0; border:1px solid #feebc8; padding:15px; border-radius:6px;">
+                            <strong>SE-202 Algorithms & DS</strong><br>
+                            Queue position: 2. If a seat opens, the system enrolls you automatically and sends a notification.
+                        </div>
+                    `;
+                });
+        } else if (view === 'transcript') {
+            content.innerHTML = `
+                <h1>Academic Transcript</h1>
+                <div style="margin-bottom:20px; display:flex; gap:10px;">
+                    <button class="btn">Download Official PDF</button>
+                    <button class="btn" style="background:#cbd5e0; color:#2d3748;">View Unofficial</button>
+                </div>
+                <div style="display:flex; gap:30px;">
+                    <div style="flex:2;">
+                        <h3>Spring 2026</h3>
+                        <table>
+                            <tr><th>Course</th><th>Title</th><th>Credits</th><th>Grade</th></tr>
+                            <tr><td>CS-201</td><td>Data Structures</td><td>4.0</td><td>A</td></tr>
+                            <tr><td>MATH-101</td><td>Calculus</td><td>4.0</td><td>B+</td></tr>
+                        </table>
+                        <strong>Semester GPA: 3.62 | Cumulative GPA: 3.62</strong>
+                    </div>
+                    <div style="flex:1;">
+                        <h3>Degree Progress</h3>
+                        <table>
+                            <tr><th>Requirement</th><th>Completed</th><th>Remaining</th></tr>
+                            <tr><td>Core</td><td>48</td><td>12</td></tr>
+                            <tr><td>Electives</td><td>18</td><td>16</td></tr>
+                            <tr><td>Gen Ed</td><td>18</td><td>0</td></tr>
+                        </table>
+                        <small>Credits required for graduation: 120</small>
+                    </div>
+                </div>
+            `;
+        } else if (view === 'admin-reg') {
+            content.innerHTML = `
+                <h1>Registration Management</h1>
+                <div style="display:flex; gap:10px; margin-bottom:15px;">
+                    <input type="text" id="admin-student-id" value="10452" style="width:150px; padding:8px;">
+                    <button class="btn" onclick="lookupStudent()">Lookup Student</button>
+                </div>
+                <div style="background:#f7fafc; border:1px solid #e2e8f0; padding:15px; margin-bottom:20px;" id="student-profile-box">
+                    <strong>John Doe</strong><br>BS Software Engineering | Registration: Open | Active holds: none
+                </div>
+                <h3>Fall 2026 Schedule</h3>
+                <table>
+                    <tr><th>Course</th><th>Days / Status</th><th>Time</th><th>Credits</th><th>Action</th></tr>
+                    <tbody id="admin-schedule-tbody">
+                        <tr><td colspan="5">Loading schedule...</td></tr>
+                    </tbody>
+                </table>
+                <h3>Add Course</h3>
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <input type="text" id="course-code-input" value="CS-401" style="width:150px; padding:8px;">
+                    <button class="btn" onclick="testPrereq(false)">Check Prerequisites</button>
+                    <button class="btn" id="reg-action-btn" onclick="performRegistration(false)">Register</button>
+                </div>
+                <div id="reg-feedback" style="margin-top:15px; display:none;"></div>
+            `;
+            lookupStudent();
+        } else if (view === 'admin-holds') {
+            content.innerHTML = `
+                <h1>Students & Holds</h1>
+                <div style="display:flex; gap:10px; margin-bottom:15px;">
+                    <input type="text" id="hold-student-id" value="55412" style="width:180px; padding:8px;">
+                    <button class="btn" onclick="loadHolds()">Lookup Profile</button>
+                </div>
+                <div style="background:#f7fafc; border:1px solid #e2e8f0; padding:15px; margin-bottom:20px;" id="hold-profile-box">
+                    <strong>Dmitry Ilnytskiy (ID 55412)</strong><br>Program: BS Software Engineering & AI | Standing: Good Academic
+                </div>
+                <h3>Active Holds</h3>
+                <table>
+                    <thead><tr><th>Type</th><th>Details</th><th>Action</th></tr></thead>
+                    <tbody id="holds-table-body"></tbody>
+                </table>
+                <div style="display:flex; gap:10px; margin-top:20px;">
+                    <select id="new-hold-type" style="padding:8px;"><option>Financial</option><option>Academic</option><option>Disciplinary</option></select>
+                    <input type="text" id="new-hold-details" placeholder="Hold details..." style="padding:8px; width:250px;">
+                    <button class="btn btn-warning" onclick="placeHold()">Place New Hold</button>
+                </div>
+            `;
+            loadHolds();
+        } else if (view === 'admin-config') {
+            content.innerHTML = `
+                <h1>Course Catalog Config</h1>
+                <button class="btn" style="margin-bottom:15px;" onclick="openNewCourseForm()">+ New Course</button>
+                <table>
+                    <thead><tr><th>Code</th><th>Course</th><th>Dept</th><th>Action</th></tr></thead>
+                    <tbody id="config-table-body"></tbody>
+                </table>
+            `;
+            loadConfigCourses();
+        }
+    }
+
+    function fetchCatalog() {
+        let search = document.getElementById('catalog-search').value;
+        let dept = document.getElementById('catalog-dept').value;
+        let openOnly = document.getElementById('catalog-open-only').checked;
+
+        Promise.all([
+            fetch(`http://localhost:8080/api/sis/courses?search=${encodeURIComponent(search)}&department=${encodeURIComponent(dept)}`).then(res => res.json()),
+            fetch(`http://localhost:8080/api/sis/student/${currentStudentId}`).then(res => res.json())
+        ]).then(([courses, student]) => {
+            let tbody = document.getElementById('catalog-table-body');
+            tbody.innerHTML = '';
+            let enrolledCourses = student.currentSchedule || [];
+
+            courses.forEach(c => {
+                let isEnrolled = enrolledCourses.includes(c.code);
+                if (openOnly && (c.status !== 'Open' || isEnrolled)) return;
+
+                let statusBadge = isEnrolled
+                    ? `<span style="background:#fed7d7; color:#9b2c2c; padding:3px 8px; border-radius:4px; font-weight:bold;">Enrolled</span>`
+                    : `<span class="${c.status === 'Open' ? 'badge-open' : (c.status.includes('Waitlist') ? 'badge-wait' : 'badge-full')}">${c.status}</span>`;
+
+                tbody.innerHTML += `<tr>
+                    <td>${c.code}</td><td>${c.title}</td><td>${c.instructor}</td>
+                    <td>${c.credits.toFixed(1)}</td><td>${c.enrolledSeats}/${c.maxSeats}</td>
+                    <td>${statusBadge}</td>
+                </tr>`;
+            });
+        });
+    }
+
+    function lookupStudent() {
+        let inputEl = document.getElementById('admin-student-id');
+        if(!inputEl) return;
+        let id = inputEl.value.trim();
+        if (!id) return;
+        currentStudentId = id;
+
+        fetch(`http://localhost:8080/api/sis/student/${id}`)
+            .then(res => {
+                if (!res.ok) throw new Error("Student not found");
+                return res.json();
+            })
+            .then(student => {
+                let box = document.getElementById('student-profile-box');
+                if(box) {
+                    box.innerHTML = `<strong>${student.name}</strong><br>${student.program} | GPA: ${student.gpa} | Earned Credits: ${student.earnedCredits}`;
+                }
+
+                let schedTable = document.getElementById('admin-schedule-tbody');
+                if(schedTable && student.currentSchedule) {
+                    schedTable.innerHTML = '';
+                    if(student.currentSchedule.length === 0) {
+                        schedTable.innerHTML = `<tr><td colspan="5">No active courses in schedule.</td></tr>`;
+                        return;
+                    }
+                    student.currentSchedule.forEach(courseCode => {
+                        schedTable.innerHTML += `<tr>
+                            <td>${courseCode}</td>
+                            <td>Mon/Wed</td>
+                            <td>10:00-11:20</td>
+                            <td>4.0</td>
+                            <td><button class="btn btn-danger" onclick="dropCourse('${courseCode}')">Drop</button></td>
+                        </tr>`;
+                    });
+                }
+            })
+            .catch(err => {
+                let box = document.getElementById('student-profile-box');
+                if(box) {
+                    box.innerHTML = `<span style="color:red;">Student ID ${id} not found in database.</span>`;
+                }
+            });
+    }
+
+    function dropCourse(courseCode) {
+        fetch(`http://localhost:8080/api/sis/drop?studentId=${currentStudentId}&courseCode=${courseCode}`, {
+            method: 'POST'
+        })
+        .then(() => {
+            lookupStudent();
+        });
+    }
+
+    function testPrereq(waiver) {
+        let code = document.getElementById('course-code-input').value;
+        fetch(`http://localhost:8080/api/sis/check-prereq?studentId=${currentStudentId}&courseCode=${code}&waiver=${waiver}`, { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                let fb = document.getElementById('reg-feedback');
+                let btn = document.getElementById('reg-action-btn');
+                fb.style.display = 'block';
+                if (data.success) {
+                    fb.className = 'alert-box alert-success';
+                    fb.innerText = data.message;
+                    btn.innerText = 'Register';
+                    btn.setAttribute('onclick', 'performRegistration(false)');
+                } else {
+                    fb.className = 'alert-box alert-error';
+                    fb.innerText = data.message;
+                    btn.innerText = 'Approve Waiver & Register';
+                    btn.setAttribute('onclick', 'performRegistration(true)');
+                }
+            });
+    }
+
+    function performRegistration(waiver) {
+        let code = document.getElementById('course-code-input').value;
+        fetch(`http://localhost:8080/api/sis/register?studentId=${currentStudentId}&courseCode=${code}&waiver=${waiver}`, { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                let fb = document.getElementById('reg-feedback');
+                fb.style.display = 'block';
+                if (data.success) {
+                    fb.className = 'alert-box alert-success';
+                    fb.innerText = data.message;
+                    lookupStudent();
+                } else {
+                    fb.className = 'alert-box alert-error';
+                    fb.innerText = data.message;
+                }
+            });
+    }
+
+    function loadHolds() {
+        let idEl = document.getElementById('hold-student-id');
+        if(!idEl) return;
+        let id = idEl.value.trim();
+        fetch(`http://localhost:8080/api/sis/student/${id}`)
+            .then(res => res.json())
+            .then(student => {
+                let box = document.getElementById('hold-profile-box');
+                if(box) {
+                    box.innerHTML = `<strong>${student.name} (ID ${student.id})</strong><br>Program: ${student.program} | GPA: ${student.gpa}`;
+                }
+            }).catch(e => {});
+
+        fetch(`http://localhost:8080/api/sis/holds/${id}`)
+            .then(res => res.json())
+            .then(holds => {
+                let tbody = document.getElementById('holds-table-body');
+                if(!tbody) return;
+                tbody.innerHTML = '';
+                if(holds.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="3">No active holds found.</td></tr>`;
+                    return;
+                }
+                holds.forEach(h => {
+                    tbody.innerHTML += `<tr>
+                        <td>${h.type}</td><td>${h.details}</td>
+                        <td><button class="btn btn-danger" onclick="liftHold(${h.id})">Lift Hold</button></td>
+                    </tr>`;
+                });
+            });
+    }
+
+    function liftHold(holdId) {
+        fetch(`http://localhost:8080/api/sis/holds/${holdId}`, { method: 'DELETE' })
+            .then(() => loadHolds());
+    }
+
+    function placeHold() {
+        let id = document.getElementById('hold-student-id').value.trim();
+        let type = document.getElementById('new-hold-type').value;
+        let details = document.getElementById('new-hold-details').value;
+        fetch(`http://localhost:8080/api/sis/holds`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({studentId: id, type: type, details: details})
+        }).then(() => {
+            document.getElementById('new-hold-details').value = '';
+            loadHolds();
+        });
+    }
+
+    function loadConfigCourses() {
+        fetch(`http://localhost:8080/api/sis/courses`)
+            .then(res => res.json())
+            .then(courses => {
+                let tbody = document.getElementById('config-table-body');
+                if(!tbody) return;
+                tbody.innerHTML = '';
+                courses.forEach(c => {
+                    tbody.innerHTML += `<tr>
+                        <td>${c.code}</td><td>${c.title}</td><td>${c.department}</td>
+                        <td><button class="btn" onclick="alert('Editing course: ${c.code}')">Edit</button></td>
+                    </tr>`;
+                });
+            });
+    }
+
+    function openNewCourseForm() {
+        let code = prompt("Enter course code (e.g. CS-501):");
+        if(!code) return;
+        let title = prompt("Enter course title:");
+        let dept = prompt("Enter department:");
+        let credits = parseFloat(prompt("Enter credits (e.g. 4.0):", "4.0"));
+
+        fetch(`http://localhost:8080/api/sis/courses`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                code: code, title: title, department: dept, credits: credits,
+                maxSeats: 30, enrolledSeats: 0, status: 'Open', instructor: 'TBD',
+                days: 'Mon', time: '10:00-11:20', room: 'Online', term: 'Fall 2026',
+                description: 'New course', prerequisites: []
+            })
+        }).then(() => loadConfigCourses());
+    }
+
+    loadView('dashboard');
+</script>
+
+</body>
+</html>
