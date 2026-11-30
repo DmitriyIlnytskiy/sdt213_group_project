@@ -50,6 +50,13 @@
         .chip button { background: none; border: none; cursor: pointer; color: #2a4365; font-weight: bold; }
         .muted { color: #718096; }
         .unread { font-weight: bold; }
+        .students-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 25px; align-items: start; }
+        .student-list { display: flex; flex-direction: column; gap: 6px; max-height: 70vh; overflow-y: auto; }
+        .student-row { text-align: left; background: #f7fafc; border: 1px solid #e2e8f0; border-left: 4px solid transparent;
+                       border-radius: 4px; padding: 8px 10px; cursor: pointer; font-size: 14px; color: #1a202c; }
+        .student-row:hover { background: #edf2f7; }
+        .student-row.selected { background: #ebf8ff; border-color: #90cdf4; border-left-color: #3182ce; }
+        @media (max-width: 900px) { .students-layout { grid-template-columns: 1fr; } }
         #login-view { display: flex; justify-content: center; align-items: center; min-height: 100vh; }
         .login-card { background: white; padding: 35px; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,.12); width: 340px; }
         .login-card input { width: 100%; box-sizing: border-box; margin-bottom: 12px; }
@@ -111,6 +118,9 @@
     function esc(v) {
         return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
+
+    /** A value as a safe JavaScript string literal inside an HTML onclick="..." attribute. */
+    function js(v) { return esc(JSON.stringify(String(v ?? ''))); }
 
     function flash(id, message, ok) {
         const el = document.getElementById(id);
@@ -222,7 +232,7 @@
             ${sched.courses.map(c => `<tr><td>${esc(c.code)}</td><td>${esc(c.title)}</td><td>${esc(c.days)}</td><td>${esc(c.time)}</td>
                 <td>${esc(c.room)}</td><td>${c.credits.toFixed(1)}</td>
                 ${withDrop ? `<td><button class="btn btn-danger btn-small" ${sched.addDropOpen ? '' : 'disabled title="Add/drop period has ended"'}
-                     onclick="dropCourse('${esc(c.code)}')">Drop</button></td>` : ''}</tr>`).join('')}</table>`;
+                     onclick="dropCourse(${js(c.code)})">Drop</button></td>` : ''}</tr>`).join('')}</table>`;
     }
 
     // ------------------------------------------------------------------ student: catalog
@@ -285,8 +295,8 @@
     function catalogAction(c) {
         if (c.myStatus === 'ENROLLED') return '<span class="badge badge-info">Enrolled</span>';
         if (c.myStatus === 'WAITLISTED') return `<span class="badge badge-wait">Waitlisted (#${c.myWaitlistPosition})</span>`;
-        if (c.openSeats === 0) return `<button class="btn btn-warning btn-small" onclick="joinWaitlist('${esc(c.code)}')">Join Waitlist</button>`;
-        return `<button class="btn btn-small" onclick="registerCourse('${esc(c.code)}')">Register</button>`;
+        if (c.openSeats === 0) return `<button class="btn btn-warning btn-small" onclick="joinWaitlist(${js(c.code)})">Join Waitlist</button>`;
+        return `<button class="btn btn-small" onclick="registerCourse(${js(c.code)})">Register</button>`;
     }
 
     async function registerCourse(code) {
@@ -320,7 +330,7 @@
             <h3>Waitlist</h3>
             ${sched.waitlist.length ? `<table><tr><th>Course</th><th>Queue position</th><th>Action</th></tr>
                 ${sched.waitlist.map(w => `<tr><td>${esc(w.courseCode)} ${esc(w.title)}</td><td>${w.position}</td>
-                    <td><button class="btn btn-light btn-small" onclick="leaveWaitlist('${esc(w.courseCode)}')">Leave Waitlist</button></td></tr>`).join('')}
+                    <td><button class="btn btn-light btn-small" onclick="leaveWaitlist(${js(w.courseCode)})">Leave Waitlist</button></td></tr>`).join('')}
                 </table><p class="muted">If a seat opens, the system enrolls you automatically and sends a notification.</p>`
                 : '<p class="muted">You are not on any waitlists.</p>'}`;
         if (message) flash('schedule-feedback', message, ok);
@@ -353,28 +363,27 @@
             </div>
             ${data.officialBlocked ? '<div class="alert-box alert-error">Official transcript release restricted by active hold. The unofficial copy is still available.</div>' : ''}
             <div id="transcript-feedback" style="display:none;"></div>
-            <div class="split">
-                <div class="grow">
+            <div class="panel"><strong>Cumulative GPA: ${t.cumulativeGpa.toFixed(2)} &middot; Earned credits: ${t.totalEarnedCredits} &middot; In progress: ${t.inProgressCredits}</strong></div>
+            <h3>Degree Progress</h3>
+            <table><tr><th>Requirement</th><th>Required</th><th>Completed</th><th>In progress</th><th>Remaining</th></tr>
+            ${dp.rows.map(r => `<tr><td>${esc(r.requirement)}</td><td>${r.required}</td><td>${r.completed}</td><td>${r.inProgress}</td><td>${r.remaining}</td></tr>`).join('')}
+            <tr><th>Total</th><th>${dp.totalRequired}</th><th>${dp.totalCompleted}</th><th>${dp.totalInProgress}</th><th>${dp.totalRemaining}</th></tr>
+            </table>
+            <p class="muted">Credits required for graduation: ${dp.totalRequired}</p>
+            <h2>Course History</h2>
                     ${t.terms.map(term => `<h3>${esc(term.term)}</h3>
                         <table><tr><th>Course</th><th>Title</th><th>Credits</th><th>Grade</th></tr>
                         ${term.courses.map(l => `<tr><td>${esc(l.courseCode)}</td><td>${esc(l.title)}</td><td>${l.credits.toFixed(1)}</td><td>${esc(l.grade)}</td></tr>`).join('')}
-                        </table><p>Semester GPA: <strong>${term.termGpa.toFixed(2)}</strong></p>`).join('') || '<p class="muted">No completed courses yet.</p>'}
-                    <div class="panel"><strong>Cumulative GPA: ${t.cumulativeGpa.toFixed(2)} &middot; Earned credits: ${t.totalEarnedCredits} &middot; In progress: ${t.inProgressCredits}</strong></div>
-                </div>
-                <div class="side">
-                    <h3>Degree Progress</h3>
-                    <table><tr><th>Requirement</th><th>Required</th><th>Completed</th><th>In progress</th><th>Remaining</th></tr>
-                    ${dp.rows.map(r => `<tr><td>${esc(r.requirement)}</td><td>${r.required}</td><td>${r.completed}</td><td>${r.inProgress}</td><td>${r.remaining}</td></tr>`).join('')}
-                    <tr><th>Total</th><th>${dp.totalRequired}</th><th>${dp.totalCompleted}</th><th>${dp.totalInProgress}</th><th>${dp.totalRemaining}</th></tr>
-                    </table>
-                    <small class="muted">Credits required for graduation: ${dp.totalRequired}</small>
-                </div>
-            </div>`;
+                        </table><p>Semester GPA: <strong>${term.termGpa.toFixed(2)}</strong></p>`).join('') || '<p class="muted">No completed courses yet.</p>'}`;
     }
 
     async function openTranscript(official) {
         // Open the window first (inside the click) so pop-up blockers allow it, then fill it.
         const win = window.open('', '_blank');
+        if (!win) {
+            flash('transcript-feedback', 'Your browser blocked the new window. Allow pop-ups for this site and try again.', false);
+            return;
+        }
         try {
             const html = await api('/api/student/transcript/document?official=' + official);
             win.document.open(); win.document.write(html); win.document.close();
@@ -385,38 +394,69 @@
     }
 
     // ------------------------------------------------------------------ admin: students & holds
+    // The student list (left) stays on screen while a record (right) is open; the selected student is highlighted.
     let adminStudentId = null;
+    let adminStudentQuery = '';
+    let adminStudentList = [];
 
     async function viewAdminStudents() {
         content().innerHTML = `
             <h1>Students &amp; Holds</h1>
-            <div class="toolbar">
-                <input type="text" id="student-query" placeholder="Student ID or name" style="width:240px;"
-                       onkeydown="if(event.key==='Enter') searchStudents()">
-                <button class="btn" onclick="searchStudents()">Look up</button>
-            </div>
-            <div id="student-results"></div>
-            <div id="admin-feedback" style="display:none;"></div>
-            <div id="student-record"></div>`;
-        if (adminStudentId) openStudent(adminStudentId); else searchStudents();
+            <div class="students-layout">
+                <div class="student-list-panel">
+                    <div class="toolbar" style="flex-wrap:nowrap;">
+                        <input type="text" id="student-query" placeholder="Student ID or name" style="flex:1; min-width:0;"
+                               value="${esc(adminStudentQuery)}" onkeydown="if(event.key==='Enter') searchStudents()">
+                        <button class="btn" onclick="searchStudents()">Look up</button>
+                    </div>
+                    <div id="student-results"></div>
+                </div>
+                <div>
+                    <div id="admin-feedback" style="display:none;"></div>
+                    <div id="student-record"><p class="muted">Select a student from the list to view and edit their record.</p></div>
+                </div>
+            </div>`;
+        await searchStudents(false);
+        if (adminStudentId) openStudent(adminStudentId);
     }
 
-    async function searchStudents() {
-        const q = document.getElementById('student-query').value.trim();
-        const list = await api('/api/admin/students?q=' + encodeURIComponent(q));
+    /** Runs the search and redraws the list. When the search finds exactly one student, that record is opened. */
+    async function searchStudents(openSingleMatch = true) {
+        const input = document.getElementById('student-query');
+        if (!input) return;
+        adminStudentQuery = input.value.trim();
+        try {
+            adminStudentList = await api('/api/admin/students?q=' + encodeURIComponent(adminStudentQuery));
+        } catch (e) { flash('admin-feedback', e.message, false); return; }
+        renderStudentList();
+        if (openSingleMatch && adminStudentQuery && adminStudentList.length === 1) openStudent(adminStudentList[0].id);
+    }
+
+    function renderStudentList() {
         const box = document.getElementById('student-results');
-        if (list.length === 1 && q) { box.innerHTML = ''; return openStudent(list[0].id); }
-        box.innerHTML = list.length
-            ? `<table><tr><th>ID</th><th>Name</th><th>Program</th><th></th></tr>${list.map(s => `<tr><td>${esc(s.id)}</td><td>${esc(s.name)}</td>
-                <td>${esc(s.program)}</td><td><button class="btn btn-small" onclick="openStudent('${esc(s.id)}')">Open</button></td></tr>`).join('')}</table>`
+        if (!box) return;
+        box.innerHTML = adminStudentList.length
+            ? `<div class="student-list">${adminStudentList.map(s => `
+                <button class="student-row ${s.id === adminStudentId ? 'selected' : ''}" onclick="openStudent(${js(s.id)})"
+                        aria-pressed="${s.id === adminStudentId}">
+                    <strong>${esc(s.name)}</strong> <span class="muted">ID ${esc(s.id)}</span><br>
+                    <small class="muted">${esc(s.program)}</small>
+                </button>`).join('')}</div>`
             : '<div class="alert-box alert-info">No students match that search.</div>';
     }
 
     async function openStudent(id, message, ok) {
         adminStudentId = id;
-        const [r, courses] = await Promise.all([api('/api/admin/students/' + encodeURIComponent(id)), api('/api/admin/courses')]);
+        renderStudentList();
+        let r, courses;
+        try {
+            [r, courses] = await Promise.all([api('/api/admin/students/' + encodeURIComponent(id)), api('/api/admin/courses')]);
+        } catch (e) {
+            flash('admin-feedback', e.message, false);
+            return;
+        }
         const s = r.student;
-        document.getElementById('student-results').innerHTML = '';
+        document.getElementById('admin-feedback').style.display = 'none';
         document.getElementById('student-record').innerHTML = `
             <div class="panel">
                 <h2 style="margin-top:0;">${esc(s.name)} (ID ${esc(s.id)})</h2>
@@ -457,8 +497,9 @@
             <h3>Courses &amp; Grades</h3>
             <table><tr><th>Course</th><th>Term</th><th>Status</th><th>Grade</th><th>Enter grade</th></tr>
             ${r.enrollments.map(e => `<tr><td>${esc(e.courseCode)} ${esc(e.title)}</td><td>${esc(e.term)}</td><td>${esc(e.status)}</td><td>${esc(e.grade ?? '')}</td>
-                <td>${e.status === 'DROPPED' ? '' : `<select id="grade-${e.id}">${['A','A-','B+','B','B-','C+','C','C-','D+','D','F']
-                    .map(g => `<option ${g === e.grade ? 'selected' : ''}>${g}</option>`).join('')}</select>
+                <td>${e.status === 'DROPPED' ? '' : `<select id="grade-${e.id}" aria-label="Grade for ${esc(e.courseCode)}">
+                    ${e.grade ? '' : '<option value="" selected>Choose…</option>'}
+                    ${['A','A-','B+','B','B-','C+','C','C-','D+','D','F'].map(g => `<option ${g === e.grade ? 'selected' : ''}>${g}</option>`).join('')}</select>
                     <button class="btn btn-small" onclick="saveGrade(${e.id})">Save</button>`}</td></tr>`).join('')}
             </table>
 
@@ -472,15 +513,19 @@
         return `<div class="form-group"><label for="${id}">${label}</label><input id="${id}" value="${esc(value)}"></div>`;
     }
 
-    async function adminAction(fn, successMessage) {
-        try { await fn(); openStudent(adminStudentId, successMessage, true); }
-        catch (e) { flash('admin-feedback', e.message, false); window.scrollTo(0, 0); }
+    async function adminAction(fn, successMessage, refreshList = false) {
+        try {
+            await fn();
+            if (refreshList) await searchStudents(false); // name/program shown in the list may have changed
+            await openStudent(adminStudentId, successMessage, true);
+        } catch (e) { flash('admin-feedback', e.message, false); }
+        document.getElementById('admin-feedback')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     function saveProfile() {
         adminAction(() => api('/api/admin/students/' + encodeURIComponent(adminStudentId), { method: 'PUT', body: {
             name: val('p-name'), email: val('p-email'), program: val('p-program'), advisor: val('p-advisor'), academicStanding: val('p-standing') } }),
-            'Profile saved.');
+            'Profile saved.', true);
     }
     function liftHold(id) { adminAction(() => api(`/api/admin/holds/${id}/lift`, { method: 'POST' }), 'Hold lifted.'); }
     function placeHold() {
@@ -492,7 +537,9 @@
             body: { courseCode: val('waiver-course'), reason: val('waiver-reason') } }), 'Waiver approved. The student can now register for ' + val('waiver-course') + '.');
     }
     function saveGrade(id) {
-        adminAction(() => api(`/api/admin/enrollments/${id}/grade`, { method: 'PUT', body: { grade: val('grade-' + id) } }), 'Grade saved.');
+        const grade = val('grade-' + id);
+        if (!grade) { flash('admin-feedback', 'Choose a grade before saving.', false); return; }
+        adminAction(() => api(`/api/admin/enrollments/${id}/grade`, { method: 'PUT', body: { grade } }), 'Grade saved.');
     }
     function val(id) { return document.getElementById(id).value; }
 
@@ -508,11 +555,12 @@
             <div class="split">
                 <div class="grow">
                     <button class="btn" onclick="editCourse(null)">+ New Course</button>
-                    <table><tr><th>Code</th><th>Course</th><th>Dept</th><th>Term</th><th>Credits</th><th>Seats</th><th>Status</th><th>Action</th></tr>
-                    ${courses.map(c => `<tr ${c.archived ? 'class="muted"' : ''}><td>${esc(c.code)}</td><td>${esc(c.title)}</td><td>${esc(c.department)}</td>
-                        <td>${esc(c.term)}</td><td>${c.credits.toFixed(1)}</td><td>${c.enrolledSeats}/${c.maxSeats}</td>
-                        <td><span class="badge ${c.archived ? 'badge-grey' : c.status === 'Full' ? 'badge-full' : 'badge-open'}">${esc(c.status)}</span></td>
-                        <td>${c.archived ? '' : `<button class="btn btn-small btn-light" onclick='editCourse(${JSON.stringify(c.code)})'>Edit</button>`}</td></tr>`).join('')}
+                    <table><tr><th>Course</th><th>Term</th><th>Credits</th><th>Seats</th><th>Action</th></tr>
+                    ${courses.map(c => `<tr ${c.archived ? 'class="muted"' : ''}>
+                        <td><strong>${esc(c.code)}</strong> ${esc(c.title)}<br><small class="muted">${esc(c.department)}</small></td>
+                        <td>${esc(c.term)}</td><td>${c.credits.toFixed(1)}</td>
+                        <td>${c.enrolledSeats}/${c.maxSeats}<br><span class="badge ${c.archived ? 'badge-grey' : c.status === 'Full' ? 'badge-full' : 'badge-open'}">${esc(c.status)}</span></td>
+                        <td>${c.archived ? '' : `<button class="btn btn-small btn-light" onclick="editCourse(${js(c.code)})">Edit</button>`}</td></tr>`).join('')}
                     </table>
                 </div>
                 <div class="side" id="course-editor"></div>

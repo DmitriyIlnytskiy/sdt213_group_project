@@ -55,6 +55,19 @@ class SecurityApiTests {
     }
 
     @Test
+    void encodedPathCannotBypassRoleCheck() throws Exception {
+        String token = login("10452", "student123");
+        // %61 decodes to "a": /api/%61dmin/audit is routed to AdminController
+        mvc.perform(get(java.net.URI.create("/api/%61dmin/audit")).header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(java.net.URI.create("/api/%61dmin/students/55412")).header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        String adminToken = login("admin", "admin123");
+        mvc.perform(get(java.net.URI.create("/api/%73tudent/me")).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void adminCannotUseStudentApiButCanUseAdminApi() throws Exception {
         String token = login("admin", "admin123");
         mvc.perform(get("/api/student/me").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());

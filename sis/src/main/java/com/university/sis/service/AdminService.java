@@ -138,6 +138,9 @@ public class AdminService {
     public Course createCourse(Course input, String adminId) {
         if (input.getCode() == null || input.getCode().isBlank()) throw SisException.badRequest("Course code is required.");
         String code = input.getCode().trim().toUpperCase();
+        if (code.length() > 15 || !COURSE_CODE.matcher(code).matches()) {
+            throw SisException.badRequest("Course code must look like CS-301 (letters, digits and single hyphens, up to 15 characters).");
+        }
         if (courses.existsById(code)) throw SisException.blocked("Course " + code + " already exists.");
         Course c = new Course();
         c.setCode(code);
@@ -179,9 +182,10 @@ public class AdminService {
         if (in.getTitle() == null || in.getTitle().isBlank()) throw SisException.badRequest("Course title is required.");
         if (in.getCredits() <= 0 || in.getCredits() > 10) throw SisException.badRequest("Credits must be between 0 and 10.");
         if (in.getMaxSeats() < 1) throw SisException.badRequest("Max seats must be at least 1.");
-        if (in.getTime() != null && !in.getTime().isBlank() && !in.getTime().matches("\\d{2}:\\d{2}-\\d{2}:\\d{2}")) {
-            throw SisException.badRequest("Time must look like 10:00-11:20.");
-        }
+        if (in.getTerm() == null || in.getTerm().isBlank()) throw SisException.badRequest("Term is required, e.g. Fall 2026.");
+        String days = normalizeDays(in.getDays());
+        String time = normalizeTime(in.getTime());
+        if ((days == null) != (time == null)) throw SisException.badRequest("Enter both the meeting days and the time, or neither.");
         List<String> prereqs = new ArrayList<>();
         if (in.getPrerequisites() != null) {
             for (String p : in.getPrerequisites()) {
@@ -197,14 +201,51 @@ public class AdminService {
         c.setDepartment(in.getDepartment());
         c.setCredits(in.getCredits());
         c.setMaxSeats(in.getMaxSeats());
-        c.setDays(in.getDays());
-        c.setTime(in.getTime());
+        c.setDays(days);
+        c.setTime(time);
         c.setRoom(in.getRoom());
-        c.setTerm(in.getTerm());
+        c.setTerm(in.getTerm().trim());
         c.setDescription(in.getDescription());
         if (in.getCategory() != null) c.setCategory(in.getCategory());
         c.setPrerequisites(prereqs);
     }
+
+    private static final java.util.regex.Pattern COURSE_CODE = java.util.regex.Pattern.compile("[A-Z0-9]+(-[A-Z0-9]+)*");
+    private static final List<String> WEEK_DAYS = List.of("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun");
+
+    /** "mon/wed" -> "Mon/Wed"; rejects unknown or repeated days. Blank -> null. */
+    static String normalizeDays(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        List<String> result = new ArrayList<>();
+        for (String part : raw.split("/")) {
+            String d = part.trim();
+            String match = WEEK_DAYS.stream().filter(w -> w.equalsIgnoreCase(d)).findFirst()
+                    .orElseThrow(() -> SisException.badRequest("Days must be Mon, Tue, Wed, Thu, Fri, Sat or Sun separated by '/', e.g. Mon/Wed."));
+            if (result.contains(match)) throw SisException.badRequest("Day " + match + " is listed twice.");
+            result.add(match);
+        }
+        result.sort(java.util.Comparator.comparingInt(WEEK_DAYS::indexOf));
+        return String.join("/", result);
+    }
+
+    /** "9:00 - 10:20" -> "09:00-10:20"; the start must be before the end. Blank -> null. */
+    static String normalizeTime(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String[] parts = raw.split("-");
+        try {
+            if (parts.length != 2) throw new IllegalArgumentException();
+            java.time.LocalTime start = java.time.LocalTime.parse(pad(parts[0].trim()));
+            java.time.LocalTime end = java.time.LocalTime.parse(pad(parts[1].trim()));
+            if (!start.isBefore(end)) throw SisException.badRequest("The class must end after it starts.");
+            return start + "-" + end;
+        } catch (SisException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw SisException.badRequest("Time must look like 10:00-11:20 (24-hour clock).");
+        }
+    }
+
+    private static String pad(String t) { return t.length() == 4 ? "0" + t : t; }
 
     private Student findStudent(String studentId) {
         return students.findById(studentId).orElseThrow(() -> SisException.notFound("Student " + studentId + " not found."));

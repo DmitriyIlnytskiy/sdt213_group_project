@@ -3,7 +3,9 @@ package com.university.sis.model;
 import jakarta.persistence.*;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -73,7 +75,7 @@ public class Course {
     /** True when both courses meet on a shared day and their time ranges overlap. */
     public boolean conflictsWith(Course other) {
         if (other == null || days == null || other.days == null || time == null || other.time == null) return false;
-        Set<String> myDays = Set.of(days.split("/"));
+        Set<String> myDays = new HashSet<>(Arrays.asList(days.split("/")));
         boolean sharedDay = false;
         for (String d : other.days.split("/")) {
             if (myDays.contains(d)) { sharedDay = true; break; }

@@ -247,12 +247,53 @@ class FunctionalTestPlanTests {
     }
 
     @Test
+    void passedCourseCannotBeTakenAgain() {
+        Enrollment e = enrollments.findFirstByStudentIdAndCourseCodeAndStatus("10452", "SE-210", EnrollmentStatus.ENROLLED).orElseThrow();
+        admin.enterGrade(e.getId(), "B+", "admin");
+        assertThatThrownBy(() -> registration.processRegistration("10452", "SE-210", "10452"))
+                .hasMessageContaining("already passed SE-210");
+    }
+
+    @Test
+    void courseScheduleIsValidatedAndNormalized() {
+        Course edit = copyOf(courses.findById("AI-401").orElseThrow());
+        edit.setDays("tue/thu");
+        edit.setTime("9:00-10:20");
+        admin.updateCourse("AI-401", edit, "admin");
+        Course saved = courses.findById("AI-401").orElseThrow();
+        assertThat(saved.getDays()).isEqualTo("Tue/Thu");
+        assertThat(saved.getTime()).isEqualTo("09:00-10:20");
+
+        Course dupDays = copyOf(saved);
+        dupDays.setDays("Mon/Mon");
+        assertThatThrownBy(() -> admin.updateCourse("AI-401", dupDays, "admin")).hasMessageContaining("listed twice");
+
+        Course badTime = copyOf(saved);
+        badTime.setTime("25:00-26:00");
+        assertThatThrownBy(() -> admin.updateCourse("AI-401", badTime, "admin")).hasMessageContaining("Time must look like");
+
+        Course backwards = copyOf(saved);
+        backwards.setTime("11:00-10:00");
+        assertThatThrownBy(() -> admin.updateCourse("AI-401", backwards, "admin")).hasMessageContaining("end after it starts");
+    }
+
+    @Test
+    void courseCodeIsValidated() {
+        Course c = copyOf(courses.findById("AI-401").orElseThrow());
+        c.setCode("BAD' CODE");
+        assertThatThrownBy(() -> admin.createCourse(c, "admin")).hasMessageContaining("Course code must look like");
+        c.setCode("cs-501");
+        assertThat(admin.createCourse(c, "admin").getCode()).isEqualTo("CS-501");
+    }
+
+    @Test
     void scheduleOverlapLogic() {
         Course a = course("Mon/Wed", "10:00-11:20");
         assertThat(a.conflictsWith(course("Mon/Wed", "10:30-11:50"))).isTrue();
         assertThat(a.conflictsWith(course("Wed", "11:00-12:00"))).isTrue();
         assertThat(a.conflictsWith(course("Mon/Wed", "11:20-12:40"))).isFalse(); // back-to-back is fine
         assertThat(a.conflictsWith(course("Tue/Thu", "10:00-11:20"))).isFalse();
+        assertThat(course("Mon/Mon", "10:00-11:20").conflictsWith(a)).isTrue(); // legacy duplicate days must not crash
     }
 
     private static Course course(String days, String time) {

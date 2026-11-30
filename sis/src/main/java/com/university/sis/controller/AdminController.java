@@ -3,6 +3,7 @@ package com.university.sis.controller;
 import com.university.sis.model.*;
 import com.university.sis.repository.CourseRepository;
 import com.university.sis.security.AuthSession;
+import com.university.sis.security.RequiresRole;
 import com.university.sis.service.*;
 import org.springframework.web.bind.annotation.*;
 
@@ -10,6 +11,7 @@ import java.util.*;
 
 /** Administrator console API: students, holds, waivers, grades, course catalog and audit log. */
 @RestController
+@RequiresRole(AuthSession.Role.ADMIN)
 @RequestMapping("/api/admin")
 public class AdminController {
     private final AdminService admin;

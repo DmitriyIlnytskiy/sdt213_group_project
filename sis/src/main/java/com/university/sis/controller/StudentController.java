@@ -3,6 +3,7 @@ package com.university.sis.controller;
 import com.university.sis.model.*;
 import com.university.sis.repository.*;
 import com.university.sis.security.AuthSession;
+import com.university.sis.security.RequiresRole;
 import com.university.sis.service.*;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -14,6 +15,7 @@ import java.util.*;
  * the student ID always comes from the session, never from the request.
  */
 @RestController
+@RequiresRole(AuthSession.Role.STUDENT)
 @RequestMapping("/api/student")
 public class StudentController {
     private final StudentRepository students;

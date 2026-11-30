@@ -53,6 +53,7 @@ public class RegistrationService {
         if (isEnrolled(studentId, courseCode)) {
             throw SisException.blocked("You are already enrolled in " + courseCode + ".");
         }
+        requireNotAlreadyPassed(studentId, courseCode);
         checkEligibility(student, course);
         if (course.isFull()) {
             throw SisException.blocked("Course full: " + courseCode + " has no open seats. You can join the waitlist.");
@@ -98,6 +99,7 @@ public class RegistrationService {
         if (waitlist.findByCourseCodeAndStudentId(courseCode, studentId).isPresent()) {
             throw SisException.blocked("You are already on the waitlist for " + courseCode + ".");
         }
+        requireNotAlreadyPassed(studentId, courseCode);
         if (!course.isFull()) {
             throw SisException.blocked(courseCode + " still has open seats. Register instead of joining the waitlist.");
         }
@@ -197,6 +199,12 @@ public class RegistrationService {
 
     public boolean isEnrolled(String studentId, String courseCode) {
         return enrollments.findFirstByStudentIdAndCourseCodeAndStatus(studentId, courseCode, EnrollmentStatus.ENROLLED).isPresent();
+    }
+
+    private void requireNotAlreadyPassed(String studentId, String courseCode) {
+        if (passedCourses(studentId).contains(courseCode)) {
+            throw SisException.blocked("You have already passed " + courseCode + " and cannot register for it again.");
+        }
     }
 
     private void requireNoActiveHolds(String studentId) {
